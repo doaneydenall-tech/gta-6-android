@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>GTA 6 Android - Demo</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}
+#hud{position:fixed;inset:0;pointer-events:none;color:white;text-shadow:0 2px 4px #000}
+#title{position:absolute;top:12px;left:12px;font-weight:bold;font-size:18px}
+#help{position:absolute;top:38px;left:12px;font-size:12px}
+#map{position:absolute;right:12px;top:12px;width:112px;height:112px;border:2px solid #fff;border-radius:8px;background:#17212b}
+#joystick{position:absolute;left:22px;bottom:24px;width:118px;height:118px;border-radius:50%;background:#ffffff30;border:2px solid #ffffff80;pointer-events:auto;touch-action:none}
+#stick{position:absolute;width:48px;height:48px;left:33px;top:33px;border-radius:50%;background:#ffffffb8}
+#buttons{position:absolute;right:20px;bottom:28px;display:flex;gap:12px;pointer-events:auto}
+.action{width:64px;height:64px;border-radius:50%;border:2px solid white;background:#182b3dcc;color:white;font-weight:bold;font-size:12px;touch-action:none}
+#status{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-size:12px;white-space:nowrap}
+#start{position:fixed;inset:0;background:#101820eF;color:white;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:24px;z-index:5}
+#start button{padding:14px 24px;border:0;border-radius:10px;background:#21a366;color:white;font-size:18px;font-weight:bold}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="title">GTA 6 ANDROID · DEMO 3D</div>
+ <div id="help">Explora la ciudad para descubrir el mapa</div>
+ <canvas id="map" width="224" height="224"></canvas>
+ <div id="joystick"><div id="stick"></div></div>
+ <div id="buttons"><button class="action" id="jump">SALTAR</button><button class="action" id="run">CORRER</button></div>
+ <div id="status">WASD / flechas · Joystick táctil</div>
+</div>
+<div id="start">
+ <h1>GTA 6 ANDROID</h1>
+ <p>Primera demo 3D de mundo abierto.<br>Usa el joystick para caminar y descubre la ciudad.</p>
+ <button id="play">JUGAR</button>
+ <p style="font-size:12px;opacity:.7">Requiere conexión a Internet para cargar el motor 3D.</p>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const host=document.querySelector('#game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87b7d8);
+scene.fog=new THREE.Fog(0x87b7d8,65,190);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,400);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=false;
+host.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x65705a,2));
+const sun=new THREE.DirectionalLight(0xffffff,1.4);sun.position.set(30,60,20);scene.add(sun);
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),new THREE.MeshLambertMaterial({color:0x527b49}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-.06;scene.add(ground);
+
+const roadMat=new THREE.MeshLambertMaterial({color:0x30343a});
+const lineMat=new THREE.MeshBasicMaterial({color:0xe5d58b});
+function road(x,z,w,d){
+ const r=new THREE.Mesh(new THREE.BoxGeometry(w,.08,d),roadMat);r.position.set(x,0,z);scene.add(r);
+ if(w>d){for(let i=-w/2+3;i<w/2;i+=7){const l=new THREE.Mesh(new THREE.BoxGeometry(3,.09,.12),lineMat);l.position.set(x+i,.06,z);scene.add(l)}}
+ else{for(let i=-d/2+3;i<d/2;i+=7){const l=new THREE.Mesh(new THREE.BoxGeometry(.12,.09,3),lineMat);l.position.set(x,.06,z+i);scene.add(l)}}
+}
+for(let i=-100;i<=100;i+=40){road(0,i,220,9);road(i,0,9,220)}
+const buildingMats=[0xb9a58a,0x8e9da8,0xc5c2b7,0x9b8879,0x6e8490].map(c=>new THREE.MeshLambertMaterial({color:c}));
+for(let x=-90;x<=90;x+=20)for(let z=-90;z<=90;z+=20){
+ if(Math.abs(x%40)<2||Math.abs(z%40)<2)continue;
+ const h=8+Math.random()*22,w=8+Math.random()*5,d=8+Math.random()*5;
+ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),buildingMats[Math.floor(Math.random()*buildingMats.length)]);
+ b.position.set(x,h/2,z);scene.add(b);
+}
+const player=new THREE.Group();
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,1.1,4,8),new THREE.MeshLambertMaterial({color:0x2457a6}));
+body.position.y=1.25;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.36,10,8),new THREE.MeshLambertMaterial({color:0xd5a27d}));
+head.position.y=2.25;player.add(head);
+scene.add(player);player.position.set(0,0,8);
+
+let joyX=0,joyY=0,run=false,jumpV=0,onGround=true;
+const keys={};
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const joy=document.querySelector('#joystick'),stick=document.querySelector('#stick');
+let joyId=null;
+function joyMove(e){
+ const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+ let dx=e.clientX-cx,dy=e.clientY-cy,dist=Math.hypot(dx,dy),max=36;
+ if(dist>max){dx=dx/dist*max;dy=dy/dist*max}
+ joyX=dx/max;joyY=dy/max;stick.style.transform=`translate(${dx}px,${dy}px)`;
+}
+joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e)});
+function joyEnd(){joyId=null;joyX=joyY=0;stick.style.transform=''}
+joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+document.querySelector('#run').addEventListener('pointerdown',()=>run=true);
+document.querySelector('#run').addEventListener('pointerup',()=>run=false);
+document.querySelector('#run').addEventListener('pointercancel',()=>run=false);
+document.querySelector('#jump').addEventListener('pointerdown',()=>{if(onGround){jumpV=8;onGround=false}});
+document.querySelector('#play').onclick=()=>document.querySelector('#start').style.display='none';
+
+const explored=new Set();
+const map=document.querySelector('#map'),ctx=map.getContext('2d');
+function drawMap(){
+ ctx.fillStyle='#17212b';ctx.fillRect(0,0,224,224);
+ ctx.strokeStyle='#66717b';ctx.lineWidth=7;
+ for(let i=-100;i<=100;i+=40){let p=(i+112);ctx.beginPath();ctx.moveTo(0,p);ctx.lineTo(224,p);ctx.stroke();ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,224);ctx.stroke()}
+ for(const cell of explored){const [x,z]=cell.split(',').map(Number);ctx.fillStyle='#718b62';ctx.fillRect(x*8+112,z*8+112,9,9)}
+ const px=112+player.position.x, pz=112+player.position.z;
+ ctx.fillStyle='#ffdf45';ctx.beginPath();ctx.arc(px,pz,5,0,Math.PI*2);ctx.fill();
+}
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ let x=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joyX;
+ let z=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joyY;
+ const len=Math.hypot(x,z);if(len>1){x/=len;z/=len}
+ const speed=run?12:6;
+ player.position.x+=x*speed*dt;
+ player.position.z+=z*speed*dt;
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-108,108);
+ player.position.z=THREE.MathUtils.clamp(player.position.z,-108,108);
+ if(len>.05)player.rotation.y=Math.atan2(x,z);
+ player.position.y+=jumpV*dt;
+ if(!onGround){jumpV-=20*dt;if(player.position.y<=0){player.position.y=0;jumpV=0;onGround=true}}
+ camera.position.set(player.position.x,player.position.y+8,player.position.z+13);
+ camera.lookAt(player.position.x,player.position.y+1,player.position.z);
+ const cx=Math.floor((player.position.x+112)/8),cz=Math.floor((player.position.z+112)/8);
+ for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)explored.add(`${cx+a},${cz+b}`);
+ drawMap();
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
